@@ -35,3 +35,21 @@ Selain chatbot AI sebagai fitur utama, website ini juga dilengkapi fitur pengelo
 * **AI / LLM Integration:** Google Gemini API
 * **Deployment:** Railway
 
+## Penerapan RAG (Retrieval-Augmented Generation)
+
+FinMate menggunakan arsitektur **RAG** berbasis **PostgreSQL (`pgvector`)** dan **Gemini REST API** agar jawaban chatbot akurat, relevan, dan bersumber dari dokumen referensi keuangan yang disediakan (bukan sekadar pengetahuan umum model).
+
+### 1. Ingestion Data (`scripts/ingest.ts`)
+- Membaca dokumen PDF dari folder `/data` menggunakan `pdf-parse`.
+- Memecah teks menjadi potongan kecil (*chunking*) sebesar **400 kata** dengan **overlap 50 kata** agar konteks antar kalimat tidak terputus.
+- Mengubah setiap *chunk* menjadi vektor numerik (*embedding*) melalui fungsi `createEmbedding` (`lib/rag.ts`).
+- Menyimpan teks beserta vektornya ke dalam tabel `knowledge_chunks` di PostgreSQL (`pgvector`).
+
+### 2. Retrieval (Pencarian Konteks)
+- Saat pengguna mengirim pertanyaan di halaman `/chat`, sistem mengubah pertanyaan tersebut menjadi vektor *embedding*.
+- PostgreSQL (`pgvector`) mencari potongan dokumen di tabel `knowledge_chunks` yang paling mirip secara semantik dengan pertanyaan pengguna.
+
+### 3. Generation (Pembuatan Jawaban)
+- Potongan dokumen yang relevan digabungkan ke dalam *prompt* sebagai konteks tambahan sebelum dikirim ke Gemini REST API (`lib/gemini.ts`).
+- Gemini menyusun jawaban akhir dalam bahasa yang mudah dipahami berdasarkan konteks dokumen tersebut (dan data pengguna terkait, jika tersedia).
+
