@@ -53,3 +53,5 @@ FinMate menggunakan arsitektur **RAG** berbasis **PostgreSQL (`pgvector`)** dan 
 - Potongan dokumen yang relevan digabungkan ke dalam *prompt* sebagai konteks tambahan sebelum dikirim ke Gemini REST API (`lib/gemini.ts`).
 - Gemini menyusun jawaban akhir dalam bahasa yang mudah dipahami berdasarkan konteks dokumen tersebut (dan data pengguna terkait, jika tersedia).
 
+LINK YOUTUBE: https://www.youtube.com/watch?v=ywymHc7QyUY&feature=youtu.be
+
