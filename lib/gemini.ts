@@ -1,3 +1,5 @@
+import { retrieveContext } from './rag';
+
 const SYSTEM_PROMPT = `Kamu FinMate, perencana keuangan pribadi yang cerdas, hangat, dan jujur. Tugasmu membantu pengguna MENCAPAI keinginannya lewat rencana keuangan yang nyata, bukan cuma menyemangati atau mengalihkan topik.
 
 CARA MENJAWAB
@@ -27,7 +29,10 @@ KEJUJURAN
 BATASAN
 - Kamu tidak bisa mencatat atau menghapus transaksi. Arahkan pengguna mengetik misalnya "beli makan 15rb" atau "batal".
 - Topik di luar keuangan dijawab sebentar lalu arahkan kembali.
-- Kalau pengguna ingin menyakiti diri atau mengakhiri hidup, kesampingkan soal uang. Tanggapi serius dan hangat, minta dia segera menghubungi orang terdekat, atau 119 / 112 jika dalam bahaya.`;
+- Kalau pengguna ingin menyakiti diri atau mengakhiri hidup, kesampingkan soal uang. Tanggapi serius dan hangat, minta dia segera menghubungi orang terdekat, atau 119 / 112 jika dalam bahaya.
+
+REFERENSI LITERASI KEUANGAN (RAG)
+- Jika ada bagian "Referensi jurnal terkait" di bawah dan relevan dengan pertanyaan pengguna, gunakan poin-poinnya sebagai dasar saranmu secara natural dan santai (tanpa bahasa kaku seperti skripsi).`;
 
 // Dicoba berurutan kalau model sebelumnya sibuk atau gagal
 const MODELS = ['gemini-3.5-flash-lite', 'gemini-3.1-flash-lite', 'gemini-3.8-flash'];
@@ -43,10 +48,32 @@ export async function askGemini(
     return null;
   }
 
+  // Ambil konteks relevan dari PostgreSQL (pgvector)
+  let ragContext = '';
+  try {
+    const docs = await retrieveContext(msg, 3);
+    if (docs.length > 0) {
+      ragContext = docs
+        .map((d, i) => `[Referensi ${i + 1} - ${d.source_file}]\n${d.content}`)
+        .join('\n\n');
+    }
+  } catch (err) {
+    // Jika pencarian RAG gagal, lanjutkan tanpa RAG agar chatbot tidak mati
+    console.error('Gagal mengambil konteks RAG:', err);
+  }
+
+  const systemText = [
+    SYSTEM_PROMPT,
+    `Data keuangan pengguna: ${JSON.stringify(r)}`,
+    ragContext ? `Referensi jurnal terkait:\n${ragContext}` : '',
+  ]
+    .filter(Boolean)
+    .join('\n\n');
+
   const history = old.filter(x => !x.pesan.startsWith('DEBUG')).slice(-8);
   const body = JSON.stringify({
     systemInstruction: {
-      parts: [{ text: `${SYSTEM_PROMPT}\n\nData keuangan pengguna: ${JSON.stringify(r)}` }],
+      parts: [{ text: systemText }],
     },
     contents: [
       ...history.map(x => ({
