@@ -1,14 +1,13 @@
-// scripts/ingest.ts
-import fs from "fs";
-import path from "path";
-import pdf from "pdf-parse";
 import dotenv from "dotenv";
-
-// Load environment variables dari .env.local
 dotenv.config({ path: ".env.local" });
 
+import fs from "fs";
+import path from "path";
+import * as pdfParse from "pdf-parse";
 import { pool } from "../lib/db";
 import { createEmbedding } from "../lib/rag";
+
+const pdf = (pdfParse as any).default ?? pdfParse;
 
 const DATA_DIR = path.join(process.cwd(), "data");
 const CHUNK_SIZE = 400; // kata per chunk
