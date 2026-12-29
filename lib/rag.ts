@@ -1,20 +1,39 @@
 // lib/rag.ts
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { pool } from "./db"; // Sesuaikan dengan nama export di lib/db.ts kamu
-
-const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY!);
+import { pool } from "./db"; // Pastikan lib/db.ts memang men-export `pool`
 
 /**
- * Mengubah teks menjadi vektor angka (768 dimensi)
+ * Mengubah teks menjadi vektor angka (768 dimensi) pakai REST API Gemini
  */
 export async function createEmbedding(text: string): Promise<number[]> {
-  const model = genAI.getGenerativeModel({ model: "text-embedding-004" });
-  const result = await model.embedContent(text);
-  return result.embedding.values;
+  const key = process.env.GEMINI_API_KEY?.trim();
+  if (!key) {
+    throw new Error("GEMINI_API_KEY belum diisi");
+  }
+
+  const res = await fetch(
+    "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent",
+    {
+      method: "POST",
+      headers: {
+        "Content-Type": "application/json",
+        "x-goog-api-key": key,
+      },
+      body: JSON.stringify({
+        content: { parts: [{ text }] },
+      }),
+    }
+  );
+
+  if (!res.ok) {
+    throw new Error(`Embedding gagal: ${res.status} ${await res.text()}`);
+  }
+
+  const data = await res.json();
+  return data.embedding.values as number[];
 }
 
 /**
- * Mencari potongan jurnal paling relevan dari PostgreSQL
+ * Mencari potongan jurnal paling relevan dari PostgreSQL (pgvector)
  */
 export async function retrieveContext(userQuery: string, limit = 4) {
   const queryEmbedding = await createEmbedding(userQuery);
