@@ -16,6 +16,17 @@ export async function POST(req: Request) {
       );
     }
 
+    // buat tabel users kalau belum ada
+    await query(`
+      CREATE TABLE IF NOT EXISTS users (
+        id bigint generated always as identity primary key,
+        nama text not null,
+        username text not null unique,
+        password_hash text not null,
+        created_at timestamptz not null default now()
+      )
+    `);
+
     const hash = await bcrypt.hash(p, 12);
     await query(
       'INSERT INTO users(nama, username, password_hash) VALUES($1, $2, $3)',
@@ -27,15 +38,9 @@ export async function POST(req: Request) {
     console.error('REGISTER ERROR:', e?.code, e?.message);
 
     if (e?.code === '23505') {
-      return NextResponse.json(
-        { error: 'Username sudah dipakai.' },
-        { status: 400 }
-      );
+      return NextResponse.json({ error: 'Username sudah dipakai.' }, { status: 400 });
     }
 
-    return NextResponse.json(
-      { error: 'Gagal membuat akun.' },
-      { status: 500 }
-    );
+    return NextResponse.json({ error: 'Gagal membuat akun.' }, { status: 500 });
   }
 }
