@@ -1,4 +1,4 @@
-// lib/rag.ts
+﻿// lib/rag.ts
 import { pool } from "./db"; // Pastikan lib/db.ts memang men-export `pool`
 
 /**
@@ -11,7 +11,7 @@ export async function createEmbedding(text: string): Promise<number[]> {
   }
 
   const res = await fetch(
-    "https://generativelanguage.googleapis.com/v1beta/models/text-embedding-004:embedContent",
+    "https://generativelanguage.googleapis.com/v1beta/models/gemini-embedding-001:embedContent",
     {
       method: "POST",
       headers: {
@@ -19,7 +19,7 @@ export async function createEmbedding(text: string): Promise<number[]> {
         "x-goog-api-key": key,
       },
       body: JSON.stringify({
-        content: { parts: [{ text }] },
+        content: { parts: [{ text }] }, outputDimensionality: 768,
       }),
     }
   );
