@@ -5,15 +5,23 @@ import { useRouter } from 'next/navigation';
 
 type Msg = { pengirim: string; pesan: string };
 
+const OPSI = [
+  'Uang aku 100rb untuk seminggu',
+  'beli buku 20rb',
+  'dapat uang 50rb',
+  'berapa saldo aku?',
+  'kasih tips hemat',
+];
+
 export default function Chat() {
   const [messages, setMessages] = useState<Msg[]>([]);
   const [value, setValue] = useState('');
   const [busy, setBusy] = useState(false);
   const [err, setErr] = useState('');
   const end = useRef<HTMLDivElement>(null);
+  const input = useRef<HTMLInputElement>(null);
   const router = useRouter();
 
-  // Ambil riwayat chat
   useEffect(() => {
     async function load() {
       try {
@@ -32,10 +40,14 @@ export default function Chat() {
     load();
   }, [router]);
 
-  // Scroll otomatis ke pesan terbaru
   useEffect(() => {
     end.current?.scrollIntoView({ behavior: 'smooth' });
   }, [messages, busy]);
+
+  function pilih(teks: string) {
+    setValue(teks);
+    input.current?.focus();
+  }
 
   async function send(e: React.FormEvent) {
     e.preventDefault();
@@ -81,12 +93,14 @@ export default function Chat() {
 
       <div className="messages">
         {!messages.length && (
-          <div className="empty">
-            Halo! Aku FinMate. Coba tulis “beli buku 20rb” atau “berapa saldo aku?”
-          </div>
+          <div className="empty">Halo! Aku FinMate. Pilih contoh di bawah atau ketik sendiri.</div>
         )}
         {messages.map((m, i) => (
-          <div key={i} className={`bubble ${m.pengirim === 'user' ? 'user' : 'bot'}`}>
+          <div
+            key={i}
+            className={`bubble ${m.pengirim === 'user' ? 'user' : 'bot'}`}
+            style={{ whiteSpace: 'pre-line' }}
+          >
             {m.pesan}
           </div>
         ))}
@@ -96,8 +110,31 @@ export default function Chat() {
 
       {err && <p className="error">{err}</p>}
 
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '8px 0' }}>
+        {OPSI.map(teks => (
+          <button
+            key={teks}
+            type="button"
+            onClick={() => pilih(teks)}
+            disabled={busy}
+            style={{
+              padding: '6px 12px',
+              borderRadius: 999,
+              border: '1px solid #ccc',
+              background: '#fff',
+              color: '#222',
+              cursor: 'pointer',
+              fontSize: 13,
+            }}
+          >
+            {teks}
+          </button>
+        ))}
+      </div>
+
       <form className="chatform" onSubmit={send}>
         <input
+          ref={input}
           value={value}
           onChange={e => setValue(e.target.value)}
           placeholder="Ketik pesanmu di sini..."
@@ -105,10 +142,6 @@ export default function Chat() {
         />
         <button className="btn" disabled={busy}>Kirim</button>
       </form>
-
-      <p className="muted">
-        Contoh: “beli buku 20rb”, “dapat uang 50rb”, “uang aku 100rb untuk seminggu”, “batal”.
-      </p>
     </div>
   );
 }

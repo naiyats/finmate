@@ -1,147 +1,31 @@
-'use client';
-
-import { useEffect, useRef, useState } from 'react';
-import { useRouter } from 'next/navigation';
-
-type Msg = { pengirim: string; pesan: string };
-
-const OPSI = [
-  'Uang aku 100rb untuk seminggu',
-  'beli buku 20rb',
-  'dapat uang 50rb',
-  'berapa saldo aku?',
-  'kasih tips hemat',
-];
-
-export default function Chat() {
-  const [messages, setMessages] = useState<Msg[]>([]);
-  const [value, setValue] = useState('');
-  const [busy, setBusy] = useState(false);
-  const [err, setErr] = useState('');
-  const end = useRef<HTMLDivElement>(null);
-  const input = useRef<HTMLInputElement>(null);
-  const router = useRouter();
-
-  useEffect(() => {
-    async function load() {
-      try {
-        const r = await fetch('/api/chat');
-        if (r.status === 401) {
-          router.push('/login');
-          return;
-        }
-        if (!r.ok) throw new Error();
-        const d = await r.json();
-        setMessages(d.messages || []);
-      } catch {
-        setErr('Gagal memuat chat.');
-      }
-    }
-    load();
-  }, [router]);
-
-  useEffect(() => {
-    end.current?.scrollIntoView({ behavior: 'smooth' });
-  }, [messages, busy]);
-
-  function pilih(teks: string) {
-    setValue(teks);
-    input.current?.focus();
-  }
-
-  async function send(e: React.FormEvent) {
-    e.preventDefault();
-    const msg = value.trim();
-    if (!msg || busy) return;
-
-    setValue('');
-    setErr('');
-    setMessages(old => [...old, { pengirim: 'user', pesan: msg }]);
-    setBusy(true);
-
-    try {
-      const r = await fetch('/api/chat', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ message: msg }),
-      });
-      if (r.status === 401) {
-        router.push('/login');
-        return;
-      }
-      const d = await r.json();
-      if (!r.ok) throw new Error(d.error || 'Gagal mengirim pesan.');
-      setMessages(old => [...old, { pengirim: 'bot', pesan: d.answer }]);
-    } catch (error) {
-      setErr(error instanceof Error ? error.message : 'Gagal mengirim pesan.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  return (
-    <div className="chatbox">
-      <div className="pagehead">
-        <div>
-          <div className="eyebrow">FinMate assistant</div>
-          <h1>Teman ngobrol keuangan 💬</h1>
-          <p className="muted">
-            Tanya tentang budget atau catat transaksi dengan bahasa sehari-hari.
-          </p>
-        </div>
-      </div>
-
-      <div className="messages">
-        {!messages.length && (
-          <div className="empty">Halo! Aku FinMate. Pilih contoh di bawah atau ketik sendiri.</div>
-        )}
-        {messages.map((m, i) => (
-          <div
-            key={i}
-            className={`bubble ${m.pengirim === 'user' ? 'user' : 'bot'}`}
-            style={{ whiteSpace: 'pre-line' }}
-          >
-            {m.pesan}
-          </div>
-        ))}
-        {busy && <div className="bubble bot">Sedang mengetik...</div>}
-        <div ref={end} />
-      </div>
-
-      {err && <p className="error">{err}</p>}
-
-      <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8, margin: '8px 0' }}>
-        {OPSI.map(teks => (
-          <button
-            key={teks}
-            type="button"
-            onClick={() => pilih(teks)}
-            disabled={busy}
-            style={{
-              padding: '6px 12px',
-              borderRadius: 999,
-              border: '1px solid #ccc',
-              background: '#fff',
-              color: '#222',
-              cursor: 'pointer',
-              fontSize: 13,
-            }}
-          >
-            {teks}
-          </button>
-        ))}
-      </div>
-
-      <form className="chatform" onSubmit={send}>
-        <input
-          ref={input}
-          value={value}
-          onChange={e => setValue(e.target.value)}
-          placeholder="Ketik pesanmu di sini..."
-          maxLength={500}
-        />
-        <button className="btn" disabled={busy}>Kirim</button>
-      </form>
-    </div>
-  );
+export const CATEGORIES=['Makan','Transportasi','Belanja','Tagihan','Lainnya'];
+export const rupiah=(n:number|string)=>'Rp'+Number(n||0).toLocaleString('id-ID');
+export async function summary(uid:string){
+ const {query}=await import('./db');
+ const totals=await query(`SELECT jenis, COALESCE(SUM(jumlah),0)::bigint AS total FROM transaksi WHERE user_id=$1 GROUP BY jenis`,[uid]);
+ const masuk=Number(totals.rows.find(x=>x.jenis==='masuk')?.total||0), keluar=Number(totals.rows.find(x=>x.jenis==='keluar')?.total||0);
+ const top=await query(`SELECT kategori,SUM(jumlah)::bigint AS total FROM transaksi WHERE user_id=$1 AND jenis='keluar' GROUP BY kategori ORDER BY total DESC`,[uid]);
+ return {masuk,keluar,saldo:masuk-keluar,terbesar:top.rows.map(x=>[x.kategori,Number(x.total)] as [string,number])};
+}
+const catMap:Record<string,string[]>={Makan:['makan','minum','jajan','kopi','sarapan','nasi'],Transportasi:['transport','bensin','ojek','ojol','parkir','angkot','krl'],Belanja:['belanja','baju','sepatu','skincare'],Tagihan:['tagihan','listrik','pulsa','kuota','kos','wifi']};
+function amount(t:string){const m=t.toLowerCase().match(/(?:rp\.?\s*)?(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)\s*(ribu|rb|k|juta|jt)?/);if(!m)return 0;let n=Number(m[1].replace(/\./g,'').replace(',','.'));n*=({ribu:1000,rb:1000,k:1000,juta:1e6,jt:1e6} as Record<string,number>)[m[2]||'']||1;return n>=100&&n<=1e12?Math.round(n):0;}
+export function parseTransactions(message:string){
+ const t=message.toLowerCase().trim(); if(/\?|\b(mau|akan|harus|perlu|pengen|pingin|ingin|rencana|bakal|kalau|kalo|misal|gimana|bagaimana|berapa|cukup|bisa|boleh|belum|jangan|target|nabung|atur|saran|tips|seminggu|sebulan)\b/.test(t)&&!t.startsWith('catat'))return [];
+ const out:any[]=[]; let last='';
+ for(const part of message.split(/,\s+|\s+(?:dan|terus|lalu|sama)\s+|;|\n/i)){const p=part.toLowerCase(),n=amount(p);if(!n)continue;
+ let category=Object.entries(catMap).find(([,words])=>words.some(w=>p.includes(w)))?.[0]||'Lainnya';
+ let kind=/\b(dapat|dapet|terima|dikasih|gaji|kiriman|pemasukan|masuk|bonus)\b/.test(p)?'masuk':/\b(beli|membeli|bayar|jajan|habis|keluar|pengeluaran|isi|ongkos|sewa)\b/.test(p)||category!=='Lainnya'?'keluar':t.startsWith('catat')?'keluar':last;
+ if(!kind)continue;last=kind;if(kind==='masuk')category='Pemasukan';else if(category==='Lainnya'&&/\b(beli|membeli)\b/.test(p))category='Belanja';out.push({jenis:kind,kategori:category,jumlah:n,catatan:part.trim().slice(0,100)});
+ }return out;
+}
+export function ruleReply(message:string,r:any,history:string[]){
+ const t=message.toLowerCase().trim(),n=amount(t),trx=parseTransactions(message);
+ if(trx.length){let saldo=r.saldo;const lines=trx.map(x=>{saldo+=x.jenis==='masuk'?x.jumlah:-x.jumlah;return `• ${x.jenis==='masuk'?'Pemasukan':'Pengeluaran '+x.kategori}: ${rupiah(x.jumlah)}`});return {text:`Sudah dicatat ✅\n${lines.join('\n')}\nSaldo sekarang: ${rupiah(saldo)}\nSalah catat? Ketik: batal`,transactions:trx};}
+ if(t.startsWith('catat'))return {text:'Nominalnya berapa? Contoh: catat makan 15rb',transactions:[]};
+ if(/\b(tips|hemat|irit|boros)\b/.test(t))return {text:'Tips hemat:\n• Catat semua pengeluaran, sekecil apa pun\n• Sisihkan tabungan di awal\n• Masak atau bawa bekal kalau bisa\n• Tunggu 1 hari sebelum membeli barang yang tidak mendesak.',transactions:[]};
+ if(n&&/\b(saldo|kondisi|keuangan|laporan|pengeluaran|pemasukan|sisa)\b/.test(t))return {text:`Kondisi keuanganmu:\n• Pemasukan: ${rupiah(r.masuk)}\n• Pengeluaran: ${rupiah(r.keluar)}\n• Saldo: ${rupiah(r.saldo)}`,transactions:[]};
+ if(/\b(saldo|kondisi|keuangan|laporan|pengeluaran|pemasukan|sisa)\b/.test(t))return {text:`Kondisi keuanganmu:\n• Pemasukan: ${rupiah(r.masuk)}\n• Pengeluaran: ${rupiah(r.keluar)}\n• Saldo: ${rupiah(r.saldo)}${r.terbesar?.length?`\nPaling banyak keluar untuk ${r.terbesar[0][0]}: ${rupiah(r.terbesar[0][1])}.`:''}`,transactions:[]};
+ if(n){const days=/bulan/.test(t)?30:(t.match(/(\d+)\s*hari/)?.[1]?Number(t.match(/(\d+)\s*hari/)![1]):7);const food=Math.floor(n*.5),transport=Math.floor(n*.2),saving=Math.floor(n*.2),other=n-food-transport-saving;return {text:`Oke! Saran pembagian ${rupiah(n)} untuk ${days} hari:\n• Makan: ${rupiah(food)} (sekitar ${rupiah(Math.floor(food/days))}/hari)\n• Transportasi: ${rupiah(transport)}\n• Kebutuhan lain: ${rupiah(other)}\n• Tabungan: ${rupiah(saving)}\nJangan lupa catat pengeluaranmu, ya! 😊`,transactions:[]};}
+ if(/\b(halo|hai|hi|pagi|siang|sore|malam)\b/.test(t))return {text:'Halo! 👋 Berapa uang yang kamu miliki saat ini?',transactions:[]};
+ return {text:'Aku belum paham. Coba:\n• Uang aku 100rb untuk seminggu\n• beli buku 20rb (otomatis dicatat)\n• dapat uang 50rb\n• berapa saldo aku?\n• kasih tips hemat',transactions:[]};
 }
