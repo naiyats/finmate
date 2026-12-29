@@ -1,8 +1,8 @@
 import { NextResponse } from 'next/server';
 import { getSession } from '@/lib/auth';
 import { query } from '@/lib/db';
-import { summary, ruleReply, askGemini } from '@/lib/finance';
-
+import { summary, ruleReply } from '@/lib/finance';
+import { askGemini } from '@/lib/gemini';
 export async function GET() {
   try {
     const s = await getSession();
