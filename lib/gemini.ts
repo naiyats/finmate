@@ -30,10 +30,7 @@ export async function askGemini(
   r: unknown
 ): Promise<string | null> {
   const key = process.env.GEMINI_API_KEY;
-  if (!key) {
-    console.error('GEMINI_API_KEY belum diisi');
-    return null;
-  }
+  if (!key) return 'DEBUG: GEMINI_API_KEY belum diisi';
 
   const model = process.env.GEMINI_MODEL || 'gemini-3.5-flash-lite';
   const contents = [
@@ -44,28 +41,32 @@ export async function askGemini(
     { role: 'user', parts: [{ text: msg }] },
   ];
 
-  const res = await fetch(
-    `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
-    {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
-      body: JSON.stringify({
-        systemInstruction: {
-          parts: [{ text: `${SYSTEM_PROMPT}\n\nData keuangan pengguna: ${JSON.stringify(r)}` }],
-        },
-        contents,
-      }),
-      signal: AbortSignal.timeout(20000),
+  try {
+    const res = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/${model}:generateContent`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json', 'x-goog-api-key': key },
+        body: JSON.stringify({
+          systemInstruction: {
+            parts: [{ text: `${SYSTEM_PROMPT}\n\nData keuangan pengguna: ${JSON.stringify(r)}` }],
+          },
+          contents,
+        }),
+        signal: AbortSignal.timeout(20000),
+      }
+    );
+
+    if (!res.ok) {
+      return `DEBUG: Gemini gagal ${res.status}: ${(await res.text()).slice(0, 300)}`;
     }
-  );
 
-  if (!res.ok) {
-    console.error('Gemini gagal:', res.status, await res.text());
-    return null;
+    const data = await res.json();
+    const parts: { text?: string; thought?: boolean }[] =
+      data.candidates?.[0]?.content?.parts ?? [];
+    const text = parts.filter(p => !p.thought).map(p => p.text ?? '').join('').trim();
+    return text || 'DEBUG: jawaban Gemini kosong';
+  } catch (err) {
+    return `DEBUG: koneksi error: ${String(err)}`;
   }
-
-  const data = await res.json();
-  const parts: { text?: string; thought?: boolean }[] =
-    data.candidates?.[0]?.content?.parts ?? [];
-  return parts.filter(p => !p.thought).map(p => p.text ?? '').join('').trim() || null;
 }
